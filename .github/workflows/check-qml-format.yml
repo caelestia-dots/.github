@@ -1,0 +1,60 @@
+name: Reusable QML format check
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Name of the CI image in the owner's container registry
+        required: true
+        type: string
+
+jobs:
+  changes:
+    uses: $/.github/workflows/detect-changes.yml
+    permissions:
+      pull-requests: read
+    with:
+      filters: |
+        format:
+          - "**/*.qml"
+          - "**/.qmlformat.ini"
+
+  check-qml:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'format')
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}:latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Check QML format
+        shell: bash
+        run: |
+          /usr/lib/qt6/bin/qmlformat --version
+
+          status=0
+          while IFS= read -rd '' file; do
+            /usr/lib/qt6/bin/qmlformat "$file" | diff -u "$file" - || status=1
+          done < <(find . -path ./.git -prune -o -name '*.qml' -print0)
+          exit "$status"
+
+  format-check:
+    if: always()
+    needs:
+      - changes
+      - check-qml
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Verify formatting results
+        uses: $/actions/verify-checks
+        with:
+          needs: ${{ toJSON(needs) }}
+          checks: |
+            {
+              "check-qml": "format"
+            }

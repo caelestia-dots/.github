@@ -1,0 +1,133 @@
+name: Reusable C++ lint
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Name of the CI image in the owner's container registry
+        required: true
+        type: string
+      version:
+        description: Version passed to CMake as VERSION
+        required: false
+        default: 0.0.0
+        type: string
+      git-revision:
+        description: Revision passed to CMake as GIT_REVISION; defaults to the commit being built
+        required: false
+        default: ""
+        type: string
+      cmake-args:
+        description: Extra space-separated CMake configure arguments
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  changes:
+    uses: $/.github/workflows/detect-changes.yml
+    permissions:
+      pull-requests: read
+    with:
+      predicate-quantifier: every
+      filters: |
+        lint:
+          - "**"
+          - "!**/*.md"
+          - "!.github/**"
+          - "!.gitignore"
+          - "!**/*.nix"
+          - "!**/flake.lock"
+
+  lint-cpp:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'lint')
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}:latest
+
+    env:
+      CC: clang
+      CXX: clang++
+      CCACHE_COMPILERCHECK: "%compiler% --version"
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: lint-cpp-clang
+          install: no
+          save: ${{ github.event_name == 'push' }}
+
+      - name: Compute clang-tidy cache context
+        id: ctcache-context
+        shell: bash
+        run: |
+          tool_hash="$({ pacman -Q clang llvm-libs; sha256sum /usr/bin/clang-tidy-cache; } | sha256sum | cut -d ' ' -f 1)"
+          echo "tools=$tool_hash" >> "$GITHUB_OUTPUT"
+
+      - name: Restore clang-tidy cache
+        id: ctcache-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/.ctcache
+          key: ctcache-lint-cpp-clang-${{ steps.ctcache-context.outputs.tools }}-${{ hashFiles('**/.clang-tidy') }}-${{ github.sha }}
+          restore-keys: |
+            ctcache-lint-cpp-clang-${{ steps.ctcache-context.outputs.tools }}-${{ hashFiles('**/.clang-tidy') }}-
+
+      - name: CMake build
+        shell: bash
+        env:
+          CMAKE_ARGS: ${{ inputs.cmake-args }}
+          VERSION: ${{ inputs.version }}
+          GIT_REVISION: ${{ inputs.git-revision || github.sha }}
+        run: |
+          read -ra args <<< "$CMAKE_ARGS"
+          cmake -B build -G Ninja \
+            "-DVERSION=$VERSION" \
+            "-DGIT_REVISION=$GIT_REVISION" \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
+            "${args[@]}"
+          cmake --build build
+
+      - name: Lint C++
+        env:
+          CTCACHE_SAVE_OUTPUT: "1"
+          CTCACHE_LOCAL: "1"
+          CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+          CTCACHE_STRIP: ${{ github.workspace }}
+        run: |
+          clang-tidy --version
+          run-clang-tidy -p build -quiet -j "$(nproc)" -warnings-as-errors='*' \
+            -clang-tidy-binary=/usr/local/bin/clang-tidy-cached \
+            -source-filter='^(?!.*/build/).*\.cpp$'
+
+      - name: Save clang-tidy cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/.ctcache
+          key: ${{ steps.ctcache-restore.outputs.cache-primary-key }}
+
+  lint-check:
+    if: always()
+    needs:
+      - changes
+      - lint-cpp
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Verify lint results
+        uses: $/actions/verify-checks
+        with:
+          needs: ${{ toJSON(needs) }}
+          checks: |
+            {
+              "lint-cpp": "lint"
+            }

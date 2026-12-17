@@ -1,0 +1,109 @@
+name: Reusable QML lint
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Name of the CI image in the owner's container registry
+        required: true
+        type: string
+      version:
+        description: Version passed to CMake as VERSION
+        required: false
+        default: 0.0.0
+        type: string
+      git-revision:
+        description: Revision passed to CMake as GIT_REVISION; defaults to the commit being built
+        required: false
+        default: ""
+        type: string
+      cmake-args:
+        description: Extra space-separated CMake configure arguments
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  changes:
+    uses: $/.github/workflows/detect-changes.yml
+    permissions:
+      pull-requests: read
+    with:
+      predicate-quantifier: every
+      filters: |
+        lint:
+          - "**"
+          - "!**/*.md"
+          - "!.github/**"
+          - "!.gitignore"
+          - "!**/*.nix"
+          - "!**/flake.lock"
+
+  lint-qml:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'lint')
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}:latest
+
+    env:
+      CC: clang
+      CXX: clazy
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+      CCACHE_COMPILERCHECK: "%compiler% --version"
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: lint-qml-clazy
+          install: no
+          save: ${{ github.event_name == 'push' }}
+
+      - name: CMake build
+        shell: bash
+        env:
+          CMAKE_ARGS: ${{ inputs.cmake-args }}
+          VERSION: ${{ inputs.version }}
+          GIT_REVISION: ${{ inputs.git-revision || github.sha }}
+        run: |
+          read -ra args <<< "$CMAKE_ARGS"
+          cmake -B build -G Ninja \
+            "-DVERSION=$VERSION" \
+            "-DGIT_REVISION=$GIT_REVISION" \
+            "-DCMAKE_CXX_FLAGS=-Xclang -fno-pch-timestamp" \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "${args[@]}"
+          cmake --build build
+
+      - name: Lint QML
+        shell: bash
+        run: |
+          lexim version
+
+          # Running the shell briefly generates the tooling files lexim reads
+          touch .qmlls.ini
+          QT_QPA_PLATFORM=offscreen QML2_IMPORT_PATH="$PWD/build/qml:$QML2_IMPORT_PATH" timeout 2 qs -p . || true
+
+          lexim check
+
+  lint-check:
+    if: always()
+    needs:
+      - changes
+      - lint-qml
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Verify lint results
+        uses: $/actions/verify-checks
+        with:
+          needs: ${{ toJSON(needs) }}
+          checks: |
+            {
+              "lint-qml": "lint"
+            }

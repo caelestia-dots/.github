@@ -1,0 +1,61 @@
+name: Verify checks
+description: Verify that required jobs succeeded and unnecessary jobs were skipped.
+
+inputs:
+  needs:
+    description: JSON dependency results and outputs; must include the detect-changes job as `changes`.
+    required: true
+  checks:
+    description: JSON mapping of job IDs to the change filter that requires them.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Verify results
+      shell: python
+      env:
+        NEEDS_JSON: ${{ inputs.needs }}
+        CHECKS_JSON: ${{ inputs.checks }}
+      run: |
+        import json
+        import os
+        import sys
+
+        needs = json.loads(os.environ["NEEDS_JSON"])
+        checks = json.loads(os.environ["CHECKS_JSON"])
+
+
+        def fail(message):
+            sys.exit(f"::error::{message}")
+
+
+        changes = needs.get("changes", {})
+        if changes.get("result") != "success":
+            fail("Change detection did not succeed.")
+
+        if not isinstance(checks, dict) or not checks:
+            fail("Checks must be a non-empty mapping.")
+
+        if set(checks) != set(needs) - {"changes"}:
+            fail("Check mapping must cover every dependency except changes.")
+
+        outputs = changes.get("outputs", {})
+        run_all = outputs.get("all") == "true"
+        changed = set(json.loads(outputs.get("changes") or "[]"))
+        failed = False
+
+        for job, change_filter in checks.items():
+            required = run_all or change_filter in changed
+            result = needs[job].get("result")
+
+            valid = (required, result) in (
+                (True, "success"),
+                (False, "skipped"),
+            )
+            failed |= not valid
+
+            prefix = "" if valid else "::error::"
+            print(f"{prefix}{job}: required={required}, result={result}")
+
+        sys.exit(int(failed))

@@ -1,0 +1,58 @@
+name: Reusable C++ format check
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Name of the CI image in the owner's container registry
+        required: true
+        type: string
+
+jobs:
+  changes:
+    uses: $/.github/workflows/detect-changes.yml
+    permissions:
+      pull-requests: read
+    with:
+      filters: |
+        format:
+          - "**/*.cpp"
+          - "**/*.hpp"
+          - "**/[_.]clang-format"
+          - "**/.clang-format-ignore"
+
+  check-cpp:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'format')
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}:latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Check C++ format
+        shell: bash
+        run: |
+          clang-format --version
+          find . -path ./.git -prune -o \( -name '*.cpp' -o -name '*.hpp' \) -print0 \
+            | xargs -0 clang-format --dry-run --Werror
+
+  format-check:
+    if: always()
+    needs:
+      - changes
+      - check-cpp
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Verify formatting results
+        uses: $/actions/verify-checks
+        with:
+          needs: ${{ toJSON(needs) }}
+          checks: |
+            {
+              "check-cpp": "format"
+            }

@@ -1,0 +1,58 @@
+name: Reusable change detection
+
+on:
+  workflow_call:
+    inputs:
+      filters:
+        description: dorny/paths-filter filters, as YAML
+        required: true
+        type: string
+      predicate-quantifier:
+        description: How a filter's patterns combine, `some` or `every`
+        required: false
+        default: some
+        type: string
+    outputs:
+      all:
+        description: Whether every check must run (not a PR, or the calling workflow changed)
+        value: ${{ jobs.changes.outputs.all }}
+      changes:
+        description: JSON array of filters with changes
+        value: ${{ jobs.changes.outputs.changes }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      all: ${{ github.event_name != 'pull_request' || steps.caller-filter.outputs.workflow == 'true' }}
+      changes: ${{ steps.filter.outputs.changes || '[]' }}
+
+    steps:
+      - name: Resolve calling workflow
+        if: github.event_name == 'pull_request'
+        id: caller
+        env:
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          path="${WORKFLOW_REF#"$REPOSITORY/"}"
+          echo "path=${path%%@*}" >> "$GITHUB_OUTPUT"
+
+      - name: Filter calling workflow changes
+        if: github.event_name == 'pull_request'
+        id: caller-filter
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            workflow:
+              - ${{ steps.caller.outputs.path }}
+
+      - name: Filter changes
+        if: github.event_name == 'pull_request'
+        id: filter
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: ${{ inputs.predicate-quantifier }}
+          filters: ${{ inputs.filters }}
