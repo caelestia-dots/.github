@@ -37,8 +37,8 @@ jobs:
           WORKFLOW_REF: ${{ github.workflow_ref }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          path="${WORKFLOW_REF#"$REPOSITORY/"}"
-          echo "path=${path%%@*}" >> "$GITHUB_OUTPUT"
+          path="${WORKFLOW_REF#"${REPOSITORY}/"}"
+          echo "path=${path%%@*}" >> "${GITHUB_OUTPUT}"
 
       - name: Filter calling workflow changes
         if: github.event_name == 'pull_request'

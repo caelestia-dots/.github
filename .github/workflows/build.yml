@@ -114,11 +114,11 @@ jobs:
           GIT_REVISION: ${{ inputs.git-revision || github.sha }}
           CXX_FLAGS: ${{ matrix.flags }}
         run: |
-          read -ra args <<< "$CMAKE_ARGS"
+          read -ra args <<< "${CMAKE_ARGS}"
           cmake -B build -G Ninja \
-            "-DVERSION=$VERSION" \
-            "-DGIT_REVISION=$GIT_REVISION" \
-            "-DCMAKE_CXX_FLAGS=$CXX_FLAGS" \
+            "-DVERSION=${VERSION}" \
+            "-DGIT_REVISION=${GIT_REVISION}" \
+            "-DCMAKE_CXX_FLAGS=${CXX_FLAGS}" \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "${args[@]}"
           cmake --build build

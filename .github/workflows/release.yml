@@ -25,11 +25,11 @@ jobs:
 
       - name: Build release archive
         run: |
-          mkdir -p ".release/$RELEASE_NAME"
-          rsync -av --exclude={'.*',nix,flake.lock,flake.nix} . ".release/$RELEASE_NAME"
-          echo "$GITHUB_SHA" > ".release/$RELEASE_NAME/REVISION"
-          tar -C .release -czf "$RELEASE_NAME.tar.gz" "$RELEASE_NAME"
-          cp "$RELEASE_NAME.tar.gz" "$RELEASE_LATEST.tar.gz"
+          mkdir -p ".release/${RELEASE_NAME}"
+          rsync -av --exclude={'.*',nix,flake.lock,flake.nix} . ".release/${RELEASE_NAME}"
+          echo "${GITHUB_SHA}" > ".release/${RELEASE_NAME}/REVISION"
+          tar -C .release -czf "${RELEASE_NAME}.tar.gz" "${RELEASE_NAME}"
+          cp "${RELEASE_NAME}.tar.gz" "${RELEASE_LATEST}.tar.gz"
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v3
@@ -42,5 +42,5 @@ jobs:
 
       - name: Update stable branch
         run: |
-          git branch -f stable "$GITHUB_SHA"
+          git branch -f stable "${GITHUB_SHA}"
           git push origin stable --force

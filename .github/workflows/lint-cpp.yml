@@ -67,7 +67,7 @@ jobs:
         shell: bash
         run: |
           tool_hash="$({ pacman -Q clang llvm-libs; sha256sum /usr/bin/clang-tidy-cache; } | sha256sum | cut -d ' ' -f 1)"
-          echo "tools=$tool_hash" >> "$GITHUB_OUTPUT"
+          echo "tools=${tool_hash}" >> "${GITHUB_OUTPUT}"
 
       - name: Restore clang-tidy cache
         id: ctcache-restore
@@ -85,10 +85,10 @@ jobs:
           VERSION: ${{ inputs.version }}
           GIT_REVISION: ${{ inputs.git-revision || github.sha }}
         run: |
-          read -ra args <<< "$CMAKE_ARGS"
+          read -ra args <<< "${CMAKE_ARGS}"
           cmake -B build -G Ninja \
-            "-DVERSION=$VERSION" \
-            "-DGIT_REVISION=$GIT_REVISION" \
+            "-DVERSION=${VERSION}" \
+            "-DGIT_REVISION=${GIT_REVISION}" \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
             -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \

@@ -70,10 +70,10 @@ jobs:
           VERSION: ${{ inputs.version }}
           GIT_REVISION: ${{ inputs.git-revision || github.sha }}
         run: |
-          read -ra args <<< "$CMAKE_ARGS"
+          read -ra args <<< "${CMAKE_ARGS}"
           cmake -B build -G Ninja \
-            "-DVERSION=$VERSION" \
-            "-DGIT_REVISION=$GIT_REVISION" \
+            "-DVERSION=${VERSION}" \
+            "-DGIT_REVISION=${GIT_REVISION}" \
             "-DCMAKE_CXX_FLAGS=-Xclang -fno-pch-timestamp" \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "${args[@]}"
@@ -86,7 +86,7 @@ jobs:
 
           # Running the shell briefly generates the tooling files lexim reads
           touch .qmlls.ini
-          QT_QPA_PLATFORM=offscreen QML2_IMPORT_PATH="$PWD/build/qml:$QML2_IMPORT_PATH" timeout 2 qs -p . || true
+          QT_QPA_PLATFORM=offscreen QML2_IMPORT_PATH="${PWD}/build/qml:${QML2_IMPORT_PATH}" timeout 2 qs -p . || true
 
           lexim check
 

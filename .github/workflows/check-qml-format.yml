@@ -37,9 +37,9 @@ jobs:
 
           status=0
           while IFS= read -rd '' file; do
-            /usr/lib/qt6/bin/qmlformat "$file" | diff -u "$file" - || status=1
+            /usr/lib/qt6/bin/qmlformat "${file}" | diff -u "${file}" - || status=1
           done < <(find . -path ./.git -prune -o -name '*.qml' -print0)
-          exit "$status"
+          exit "${status}"
 
   format-check:
     if: always()
