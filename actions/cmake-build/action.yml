@@ -1,0 +1,46 @@
+name: Configure and build
+description: Build a CMake project with the compiler selected by the job.
+
+inputs:
+  cache-key:
+    description: ccache key for this compiler and build mode
+    required: true
+  version:
+    description: Project version
+    required: true
+  git-revision:
+    description: Revision override, defaulting to the triggering SHA
+    default: ""
+  options:
+    description: Workflow-owned CMake options, one complete argument per line
+    required: true
+  cmake-args:
+    description: Additional caller arguments split on whitespace, without shell expansion
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Set up ccache
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+        key: ${{ inputs.cache-key }}
+        install: no
+        save: ${{ github.event_name == 'push' }}
+
+    - name: Configure and build
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        GIT_REVISION: ${{ inputs.git-revision || github.sha }}
+        WORKFLOW_OPTIONS: ${{ inputs.options }}
+        CMAKE_ARGS: ${{ inputs.cmake-args }}
+      run: |
+        mapfile -t options <<< "${WORKFLOW_OPTIONS%$'\n'}"
+        read -ra extra <<< "${CMAKE_ARGS//$'\n'/ }"
+        cmake -B build -G Ninja \
+          "-DVERSION=${VERSION}" \
+          "-DGIT_REVISION=${GIT_REVISION}" \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+          "${options[@]}" "${extra[@]}"
+        cmake --build build

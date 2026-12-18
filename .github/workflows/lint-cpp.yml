@@ -57,13 +57,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up ccache
-        uses: hendrikmuhs/ccache-action@v1.2
-        with:
-          key: lint-cpp-clang
-          install: no
-          save: ${{ github.event_name == 'push' }}
-
       - name: Compute clang-tidy cache context
         id: ctcache-context
         shell: bash
@@ -81,21 +74,15 @@ jobs:
             ctcache-lint-cpp-clang-${{ steps.ctcache-context.outputs.tools }}-${{ hashFiles('**/.clang-tidy') }}-
 
       - name: CMake build
-        shell: bash
-        env:
-          CMAKE_ARGS: ${{ inputs.cmake-args }}
-          VERSION: ${{ inputs.version }}
-          GIT_REVISION: ${{ inputs.git-revision || github.sha }}
-        run: |
-          read -ra args <<< "${CMAKE_ARGS}"
-          cmake -B build -G Ninja \
-            "-DVERSION=${VERSION}" \
-            "-DGIT_REVISION=${GIT_REVISION}" \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
-            "${args[@]}"
-          cmake --build build
+        uses: $/actions/cmake-build
+        with:
+          cache-key: lint-cpp-clang
+          version: ${{ inputs.version }}
+          git-revision: ${{ inputs.git-revision }}
+          cmake-args: ${{ inputs.cmake-args }}
+          options: |-
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
 
       - name: Lint C++
         env:
