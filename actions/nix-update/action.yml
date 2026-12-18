@@ -75,4 +75,11 @@ runs:
 
     - name: Attempt to build flake
       shell: bash
-      run: nix build ${{ inputs.package != '' && format('.#{0}', inputs.package) || '' }}
+      env:
+        PACKAGE: ${{ inputs.package }}
+      run: |
+        if [[ -n "${PACKAGE}" ]]; then
+          nix build ".#${PACKAGE}"
+        else
+          nix build
+        fi
