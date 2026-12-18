@@ -38,8 +38,8 @@ jobs:
         shell: bash
         run: |
           clang-format --version
-          find . -path ./.git -prune -o \( -name '*.cpp' -o -name '*.hpp' \) -print0 \
-            | xargs -0 clang-format --dry-run --Werror
+          find . \( -path ./.git -o -path ./build \) -prune -o -type f \( -name '*.cpp' -o -name '*.hpp' \) -print0 \
+            | xargs -0 -r clang-format --dry-run --Werror
 
   format-check:
     if: always()

@@ -37,10 +37,11 @@ jobs:
         run: |
           /usr/lib/qt6/bin/qmlformat --version
 
+          find . \( -path ./.git -o -path ./build \) -prune -o -type f -name '*.qml' -print0 > "${RUNNER_TEMP}/qml-files"
           status=0
           while IFS= read -rd '' file; do
             /usr/lib/qt6/bin/qmlformat "${file}" | diff -u "${file}" - || status=1
-          done < <(find . -path ./.git -prune -o -name '*.qml' -print0)
+          done < "${RUNNER_TEMP}/qml-files"
           exit "${status}"
 
   format-check:
