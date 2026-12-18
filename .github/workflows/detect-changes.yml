@@ -27,7 +27,7 @@ jobs:
       pull-requests: read
     outputs:
       all: ${{ github.event_name != 'pull_request' || steps.caller-filter.outputs.workflow == 'true' }}
-      changes: ${{ steps.filter.outputs.changes || '[]' }}
+      changes: ${{ github.event_name != 'pull_request' && '[]' || steps.filter.outputs.changes }}
 
     steps:
       - name: Resolve calling workflow

@@ -41,8 +41,14 @@ runs:
             fail("Check mapping must cover every dependency except changes.")
 
         outputs = changes.get("outputs", {})
-        run_all = outputs.get("all") == "true"
-        changed = set(json.loads(outputs.get("changes") or "[]"))
+        if outputs.get("all") not in ("true", "false") or not outputs.get("changes"):
+            fail("Missing or invalid change detection outputs.")
+
+        run_all = outputs["all"] == "true"
+        changed = json.loads(outputs["changes"])
+
+        if not isinstance(changed, list) or not all(isinstance(key, str) for key in changed):
+          fail("Expected a JSON array of filter names.")
         failed = False
 
         for job, change_filter in checks.items():
