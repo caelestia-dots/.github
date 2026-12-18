@@ -54,6 +54,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1.2
