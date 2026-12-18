@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       filters:
-        description: dorny/paths-filter filters, as YAML
+        description: Block mapping of dorny/paths-filter filter rules; reserve __caller and changes.
         required: true
         type: string
       predicate-quantifier:
@@ -26,7 +26,7 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
-      all: ${{ github.event_name != 'pull_request' || steps.caller-filter.outputs.workflow == 'true' }}
+      all: ${{ github.event_name != 'pull_request' || steps.filter.outputs.__caller == 'true' }}
       changes: ${{ github.event_name != 'pull_request' && '[]' || steps.filter.outputs.changes }}
 
     steps:
@@ -40,19 +40,13 @@ jobs:
           path="${WORKFLOW_REF#"${REPOSITORY}/"}"
           echo "path=${path%%@*}" >> "${GITHUB_OUTPUT}"
 
-      - name: Filter calling workflow changes
-        if: github.event_name == 'pull_request'
-        id: caller-filter
-        uses: dorny/paths-filter@v4
-        with:
-          filters: |
-            workflow:
-              - ${{ steps.caller.outputs.path }}
-
       - name: Filter changes
         if: github.event_name == 'pull_request'
         id: filter
         uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: ${{ inputs.predicate-quantifier }}
-          filters: ${{ inputs.filters }}
+          filters: |
+            __caller:
+              - ${{ toJSON(steps.caller.outputs.path) }}
+            ${{ inputs.filters }}
