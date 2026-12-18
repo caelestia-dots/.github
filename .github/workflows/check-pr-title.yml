@@ -9,13 +9,14 @@ on:
         default: ""
         type: string
 
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 jobs:
   check-pr-title:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # Needed to modify PR labels and CRUD for comments
     env:
       PR_TYPES: |
         build

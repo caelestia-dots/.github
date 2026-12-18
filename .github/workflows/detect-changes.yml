@@ -20,11 +20,13 @@ on:
         description: JSON array of filters with changes
         value: ${{ jobs.changes.outputs.changes }}
 
+permissions: {}
+
 jobs:
   changes:
     runs-on: ubuntu-latest
     permissions:
-      pull-requests: read
+      pull-requests: read # Needed by paths-filter to retrieve the PR's changed files through the REST API
     outputs:
       all: ${{ github.event_name != 'pull_request' || steps.filter.outputs.__caller == 'true' }}
       changes: ${{ github.event_name != 'pull_request' && '[]' || steps.filter.outputs.changes }}

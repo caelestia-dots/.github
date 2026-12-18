@@ -23,11 +23,13 @@ on:
         default: ""
         type: string
 
+permissions: {}
+
 jobs:
   changes:
     uses: $/.github/workflows/detect-changes.yml
     permissions:
-      pull-requests: read
+      pull-requests: read # Needed to retrieve the PR's changed files through the REST API
     with:
       predicate-quantifier: every
       filters: |
@@ -45,6 +47,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}:latest
+    permissions:
+      contents: read
 
     env:
       CC: clang

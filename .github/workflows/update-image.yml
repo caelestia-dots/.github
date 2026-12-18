@@ -18,12 +18,14 @@ on:
         default: ""
         type: string
 
+permissions: {}
+
 jobs:
   build-image:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      packages: write
+      packages: write # Needed to build and publish the Docker image
     concurrency:
       group: update-ci-image-${{ inputs.image }}
       cancel-in-progress: true

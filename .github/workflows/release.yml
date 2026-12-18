@@ -8,13 +8,13 @@ on:
         required: true
         type: string
 
+permissions: {}
+
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
-
     permissions:
-      contents: write
-
+      contents: write # Needed to create releases and update stable
     env:
       RELEASE_NAME: caelestia-${{ inputs.package }}-${{ github.ref_name }}
       RELEASE_LATEST: caelestia-${{ inputs.package }}-latest
