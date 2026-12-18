@@ -84,7 +84,7 @@ jobs:
       - name: Run tests
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ctest --test-dir build --output-on-failure -j "$(nproc)"
+        run: ctest --test-dir build --no-tests=error --output-on-failure -j "$(nproc)"
 
   test-check:
     if: always()
