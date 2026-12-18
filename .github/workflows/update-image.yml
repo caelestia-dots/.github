@@ -40,6 +40,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Write Dockerfile
+        shell: bash
         run: |
           cat > /tmp/Dockerfile <<'EOF'
           FROM archlinux:latest

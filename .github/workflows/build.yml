@@ -68,6 +68,7 @@ jobs:
           purge-primary-key: never
 
       - name: Build flake
+        shell: bash
         run: nix build --print-build-logs
 
   build-cpp:

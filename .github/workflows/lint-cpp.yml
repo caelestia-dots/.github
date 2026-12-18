@@ -85,6 +85,7 @@ jobs:
             -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
 
       - name: Lint C++
+        shell: bash
         env:
           CTCACHE_SAVE_OUTPUT: "1"
           CTCACHE_LOCAL: "1"
