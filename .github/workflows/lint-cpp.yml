@@ -97,7 +97,7 @@ jobs:
             -source-filter='^(?!.*/build/).*\.cpp$'
 
       - name: Save clang-tidy cache
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.ctcache-restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/.ctcache
