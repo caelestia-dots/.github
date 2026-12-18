@@ -35,13 +35,13 @@ jobs:
           cp "${RELEASE_NAME}.tar.gz" "${RELEASE_LATEST}.tar.gz"
 
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@v3
-        with:
-          files: |
-            ${{ env.RELEASE_NAME }}.tar.gz
-            ${{ env.RELEASE_LATEST }}.tar.gz
-          fail_on_unmatched_files: true
-          generate_release_notes: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "${RELEASE_NAME}.tar.gz" "${RELEASE_LATEST}.tar.gz" \
+            --verify-tag --generate-notes
 
       - name: Update stable branch
         shell: bash
