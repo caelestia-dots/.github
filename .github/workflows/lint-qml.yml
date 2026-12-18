@@ -86,9 +86,14 @@ jobs:
         run: |
           lexim version
 
-          # Running the shell briefly generates the tooling files lexim reads
-          touch .qmlls.ini
-          QT_QPA_PLATFORM=offscreen QML2_IMPORT_PATH="${PWD}/build/qml:${QML2_IMPORT_PATH}" timeout 2 qs -p . || true
+          # Running the shell briefly generates the tooling files that lexim reads
+          : > .qmlls.ini
+          QT_QPA_PLATFORM=offscreen QML2_IMPORT_PATH="${PWD}/build/qml:${QML2_IMPORT_PATH:-}" timeout 2 qs -p . || true
+
+          if ! grep -q '^buildDir=.' .qmlls.ini || ! grep '^importPaths=' .qmlls.ini | grep -F "${PWD}/build/qml" >/dev/null; then
+            echo "::error::Quickshell did not generate the expected QML tooling paths."
+            exit 1
+          fi
 
           lexim check
 
