@@ -1,0 +1,25 @@
+name: Check reusable workflows
+
+on: pull_request
+
+permissions: {}
+
+jobs:
+  test-workflows:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: workflow-test-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Test shared CI logic
+        shell: bash
+        run: |
+          python3 -m pip install 'PyYAML~=6.0'
+          python3 tests/test_workflows.py -v
