@@ -33,15 +33,19 @@ jobs:
     with:
       predicate-quantifier: every
       filters: |
-        build:
+        nix: &build
           - "**"
           - "!**/*.md"
           - "!.github/**"
           - "!.gitignore"
+        cpp:
+          - *build
+          - "!**/*.nix"
+          - "!**/flake.lock"
 
   build-nix:
     needs: changes
-    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'build')
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'nix')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -72,7 +76,7 @@ jobs:
 
   build-cpp:
     needs: changes
-    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'build')
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'cpp')
     name: build-arch-${{ matrix.name }}
     runs-on: ubuntu-latest
     container:
@@ -131,6 +135,6 @@ jobs:
           needs: ${{ toJSON(needs) }}
           checks: |
             {
-              "build-nix": "build",
-              "build-cpp": "build"
+              "build-nix": "nix",
+              "build-cpp": "cpp"
             }
