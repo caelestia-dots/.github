@@ -41,6 +41,7 @@ runs:
         cmake -B build -G Ninja \
           "-DVERSION=${VERSION}" \
           "-DGIT_REVISION=${GIT_REVISION}" \
+          -DDISTRIBUTOR=CI \
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           "${options[@]}" "${extra[@]}"
         cmake --build build
