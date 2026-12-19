@@ -6,8 +6,8 @@ inputs:
     description: ccache key for this compiler and build mode
     required: true
   version:
-    description: Project version
-    required: true
+    description: Project version override, defaulting to the CI placeholder
+    default: ""
   git-revision:
     description: Revision override, defaulting to the triggering SHA
     default: ""
@@ -31,7 +31,7 @@ runs:
     - name: Configure and build
       shell: bash
       env:
-        VERSION: ${{ inputs.version }}
+        VERSION: ${{ inputs.version || '0.0.0' }}
         GIT_REVISION: ${{ inputs.git-revision || github.sha }}
         WORKFLOW_OPTIONS: ${{ inputs.options }}
         CMAKE_ARGS: ${{ inputs.cmake-args }}
