@@ -41,7 +41,7 @@ runs:
 
     - name: Commit and push changes
       if: inputs.commit-add != ''
-      uses: caelestia-dots/.github/actions/app-checkout/commit@main
+      uses: $/actions/app-checkout/commit
       with:
         add: ${{ inputs.commit-add }}
         message: ${{ inputs.commit-message }}

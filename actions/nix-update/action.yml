@@ -32,7 +32,7 @@ runs:
   steps:
     - name: Checkout as app
       id: checkout
-      uses: caelestia-dots/.github/actions/app-checkout@main
+      uses: $/actions/app-checkout
       with:
         client-id: ${{ inputs.client-id }}
         private-key: ${{ inputs.private-key }}
