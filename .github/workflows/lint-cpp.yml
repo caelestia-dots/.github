@@ -53,6 +53,8 @@ jobs:
     env:
       CC: clang
       CXX: clang++
+      # Keep NOLINT comments in the preprocessed text hashed by ctcache.
+      CXXFLAGS: -Wp,-C
       CCACHE_COMPILERCHECK: "%compiler% --version"
 
     steps:
