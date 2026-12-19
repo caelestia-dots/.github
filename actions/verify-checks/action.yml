@@ -48,17 +48,19 @@ runs:
         changed = json.loads(outputs["changes"])
 
         if not isinstance(changed, list) or not all(isinstance(key, str) for key in changed):
-          fail("Expected a JSON array of filter names.")
+            fail("Expected a JSON array of filter names.")
+
+        unknown = set(changed) - set(checks.values()) - {"__caller"}
+        if unknown:
+            fail(f"Unmapped change filters: {sorted(unknown)}")
+
         failed = False
 
         for job, change_filter in checks.items():
             required = run_all or change_filter in changed
             result = needs[job].get("result")
 
-            valid = (required, result) in (
-                (True, "success"),
-                (False, "skipped"),
-            )
+            valid = result == ("success" if required else "skipped")
             failed |= not valid
 
             prefix = "" if valid else "::error::"
