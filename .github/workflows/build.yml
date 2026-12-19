@@ -83,6 +83,7 @@ jobs:
       image: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}:latest
     permissions:
       contents: read
+      packages: read # Needed to pull the private CI image
 
     strategy:
       fail-fast: false
