@@ -9,13 +9,14 @@ on:
         default: ""
         type: string
 
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 jobs:
   check-pr-title:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # Needed to modify PR labels and CRUD for comments
     env:
       PR_TYPES: |
         build
@@ -49,10 +50,10 @@ jobs:
           SCOPE_FILE: ${{ inputs.scope_file }}
         run: |
           set -euo pipefail
-          scope_path="policy-base/$SCOPE_FILE"
+          scope_path="policy-base/${SCOPE_FILE}"
 
-          if [[ ! -f "$scope_path" ]]; then
-            echo "::error::Required scope file '$SCOPE_FILE' is missing from the PR base commit."
+          if [[ ! -f "${scope_path}" ]]; then
+            echo "::error::Required scope file '${SCOPE_FILE}' is missing from the PR base commit."
             exit 1
           fi
 
@@ -60,18 +61,18 @@ jobs:
           scopes=()
 
           fail() {
-            echo "::error file=$SCOPE_FILE::$1"
+            echo "::error file=${SCOPE_FILE}::$1"
             exit 1
           }
 
-          while IFS= read -r scope || [[ -n "$scope" ]]; do
-            [[ -z "$scope" ]] && continue
-            [[ ! "$scope" =~ ^[a-z0-9-]+$ ]] && fail "Invalid scope '$scope'; must match '[a-z0-9-]+'."
-            [[ -n "${seen[$scope]:-}" ]] && fail "Duplicate scope '$scope'."
+          while IFS= read -r scope || [[ -n "${scope}" ]]; do
+            [[ -z "${scope}" ]] && continue
+            [[ ! "${scope}" =~ ^[a-z0-9-]+$ ]] && fail "Invalid scope '${scope}'; must match '[a-z0-9-]+'."
+            [[ -n "${seen[${scope}]:-}" ]] && fail "Duplicate scope '${scope}'."
 
-            seen[$scope]=1
-            scopes+=("$scope")
-          done < "$scope_path"
+            seen[${scope}]=1
+            scopes+=("${scope}")
+          done < "${scope_path}"
 
           [[ "${#scopes[@]}" == 0 ]] && fail "The scope file must contain at least one scope."
 
@@ -79,7 +80,7 @@ jobs:
             echo 'scopes<<EOF'
             printf '%s\n' "${scopes[@]}"
             echo 'EOF'
-          } >> "$GITHUB_OUTPUT"
+          } >> "${GITHUB_OUTPUT}"
 
       - name: Sync title labels
         if: ${{ !cancelled() }}

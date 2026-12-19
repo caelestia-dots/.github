@@ -1,0 +1,97 @@
+name: Reusable CTest runner
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Name of the CI image in the owner's container registry
+        required: true
+        type: string
+      version:
+        description: Version passed to CMake as VERSION; defaults to the CI placeholder
+        required: false
+        default: ""
+        type: string
+      git-revision:
+        description: Revision passed to CMake as GIT_REVISION; defaults to the commit being built
+        required: false
+        default: ""
+        type: string
+      cmake-args:
+        description: Extra space-separated CMake configure arguments
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+jobs:
+  changes:
+    uses: $/.github/workflows/detect-changes.yml
+    permissions:
+      pull-requests: read # Needed to retrieve the PR's changed files through the REST API
+    with:
+      predicate-quantifier: every
+      filters: |
+        test:
+          - "**"
+          - "!**/*.md"
+          - "!.github/**"
+          - "!.gitignore"
+          - "!**/*.nix"
+          - "!**/flake.lock"
+
+  test-cpp:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'test')
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}:latest
+    permissions:
+      contents: read
+
+    env:
+      CC: clang
+      CXX: clang++
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+      CCACHE_COMPILERCHECK: "%compiler% --version"
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: CMake build
+        uses: $/actions/cmake-build
+        with:
+          cache-key: test-cpp-clang
+          version: ${{ inputs.version }}
+          git-revision: ${{ inputs.git-revision }}
+          cmake-args: ${{ inputs.cmake-args }}
+          options: |-
+            -DBUILD_TESTING=ON
+
+      - name: Run tests
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --no-tests=error --output-on-failure -j "$(nproc)"
+
+  test-check:
+    if: always()
+    needs:
+      - changes
+      - test-cpp
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Verify test results
+        uses: $/actions/verify-checks
+        with:
+          needs: ${{ toJSON(needs) }}
+          checks: |
+            {
+              "test-cpp": "test"
+            }

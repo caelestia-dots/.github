@@ -8,12 +8,13 @@ on:
         required: true
         type: string
 
-permissions:
-  issues: write
+permissions: {}
 
 jobs:
   check-issue-title:
     runs-on: ubuntu-latest
+    permissions:
+      issues: write # Needed to update issue titles and CRUD for comments
 
     steps:
       - name: Validate and normalize issue title

@@ -1,0 +1,107 @@
+name: Reusable QML lint
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Name of the CI image in the owner's container registry
+        required: true
+        type: string
+      version:
+        description: Version passed to CMake as VERSION; defaults to the CI placeholder
+        required: false
+        default: ""
+        type: string
+      git-revision:
+        description: Revision passed to CMake as GIT_REVISION; defaults to the commit being built
+        required: false
+        default: ""
+        type: string
+      cmake-args:
+        description: Extra space-separated CMake configure arguments
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+jobs:
+  changes:
+    uses: $/.github/workflows/detect-changes.yml
+    permissions:
+      pull-requests: read # Needed to retrieve the PR's changed files through the REST API
+    with:
+      predicate-quantifier: every
+      filters: |
+        lint:
+          - "**"
+          - "!**/*.md"
+          - "!.github/**"
+          - "!.gitignore"
+          - "!**/*.nix"
+          - "!**/flake.lock"
+
+  lint-qml:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'lint')
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}:latest
+    permissions:
+      contents: read
+
+    env:
+      CC: clang
+      CXX: clazy
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+      CCACHE_COMPILERCHECK: "%compiler% --version"
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: CMake build
+        uses: $/actions/cmake-build
+        with:
+          cache-key: lint-qml-clazy
+          version: ${{ inputs.version }}
+          git-revision: ${{ inputs.git-revision }}
+          cmake-args: ${{ inputs.cmake-args }}
+          options: |-
+            -DCMAKE_CXX_FLAGS=-Xclang -fno-pch-timestamp
+
+      - name: Lint QML
+        shell: bash
+        run: |
+          lexim version
+
+          # Running the shell briefly generates the tooling files that lexim reads
+          : > .qmlls.ini
+          QT_QPA_PLATFORM=offscreen QML2_IMPORT_PATH="${PWD}/build/qml:${QML2_IMPORT_PATH:-}" timeout 2 qs -p . || true
+
+          if ! grep -q '^buildDir=.' .qmlls.ini || ! grep '^importPaths=' .qmlls.ini | grep -F "${PWD}/build/qml" >/dev/null; then
+            echo "::error::Quickshell did not generate the expected QML tooling paths."
+            exit 1
+          fi
+
+          lexim check
+
+  lint-check:
+    if: always()
+    needs:
+      - changes
+      - lint-qml
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Verify lint results
+        uses: $/actions/verify-checks
+        with:
+          needs: ${{ toJSON(needs) }}
+          checks: |
+            {
+              "lint-qml": "lint"
+            }

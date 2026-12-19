@@ -1,0 +1,140 @@
+name: Reusable CMake build
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Name of the CI image in the owner's container registry
+        required: true
+        type: string
+      version:
+        description: Version passed to CMake as VERSION; defaults to the CI placeholder
+        required: false
+        default: ""
+        type: string
+      git-revision:
+        description: Revision passed to CMake as GIT_REVISION; defaults to the commit being built
+        required: false
+        default: ""
+        type: string
+      cmake-args:
+        description: Extra space-separated CMake configure arguments
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+jobs:
+  changes:
+    uses: $/.github/workflows/detect-changes.yml
+    permissions:
+      pull-requests: read # Needed to retrieve the PR's changed files through the REST API
+    with:
+      predicate-quantifier: every
+      filters: |
+        nix: &build
+          - "**"
+          - "!**/*.md"
+          - "!.github/**"
+          - "!.gitignore"
+        cpp:
+          - *build
+          - "!**/*.nix"
+          - "!**/flake.lock"
+
+  build-nix:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'nix')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: nixbuild/nix-quick-install-action@v34
+        with:
+          nix_conf: |
+            keep-env-derivations = true
+            keep-outputs = true
+
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-
+          gc-max-store-size-linux: 1G
+
+      - name: Build flake
+        shell: bash
+        run: nix build --print-build-logs
+
+  build-cpp:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'cpp')
+    name: build-arch-${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}:latest
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc
+            cc: gcc
+            cxx: g++
+            flags: -Werror
+          - name: clazy
+            cc: clang
+            cxx: clazy
+            flags: -Werror -Xclang -fno-pch-timestamp
+
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+      CCACHE_COMPILERCHECK: "%compiler% --version"
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: CMake build
+        uses: $/actions/cmake-build
+        with:
+          cache-key: build-cpp-${{ matrix.name }}
+          version: ${{ inputs.version }}
+          git-revision: ${{ inputs.git-revision }}
+          cmake-args: ${{ inputs.cmake-args }}
+          options: |-
+            -DCMAKE_CXX_FLAGS=${{ matrix.flags }}
+
+  build-check:
+    if: always()
+    needs:
+      - changes
+      - build-nix
+      - build-cpp
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Verify build results
+        uses: $/actions/verify-checks
+        with:
+          needs: ${{ toJSON(needs) }}
+          checks: |
+            {
+              "build-nix": "nix",
+              "build-cpp": "cpp"
+            }

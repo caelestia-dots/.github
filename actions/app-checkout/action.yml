@@ -32,14 +32,16 @@ runs:
       with:
         client-id: ${{ inputs.client-id }}
         private-key: ${{ inputs.private-key }}
+        permission-contents: write
 
     - uses: actions/checkout@v7
       with:
         token: ${{ steps.app-token.outputs.token }}
+        persist-credentials: true
 
     - name: Commit and push changes
       if: inputs.commit-add != ''
-      uses: caelestia-dots/.github/actions/app-checkout/commit@main
+      uses: $/actions/app-checkout/commit
       with:
         add: ${{ inputs.commit-add }}
         message: ${{ inputs.commit-message }}

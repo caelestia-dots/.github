@@ -1,0 +1,129 @@
+name: Reusable C++ lint
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Name of the CI image in the owner's container registry
+        required: true
+        type: string
+      version:
+        description: Version passed to CMake as VERSION; defaults to the CI placeholder
+        required: false
+        default: ""
+        type: string
+      git-revision:
+        description: Revision passed to CMake as GIT_REVISION; defaults to the commit being built
+        required: false
+        default: ""
+        type: string
+      cmake-args:
+        description: Extra space-separated CMake configure arguments
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+jobs:
+  changes:
+    uses: $/.github/workflows/detect-changes.yml
+    permissions:
+      pull-requests: read # Needed to retrieve the PR's changed files through the REST API
+    with:
+      predicate-quantifier: every
+      filters: |
+        lint:
+          - "**"
+          - "!**/*.md"
+          - "!.github/**"
+          - "!.gitignore"
+          - "!**/*.nix"
+          - "!**/flake.lock"
+
+  lint-cpp:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'lint')
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}:latest
+    permissions:
+      contents: read
+
+    env:
+      CC: clang
+      CXX: clang++
+      # Keep NOLINT comments in the preprocessed text hashed by ctcache.
+      CXXFLAGS: -Wp,-C
+      CCACHE_COMPILERCHECK: "%compiler% --version"
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Compute clang-tidy cache context
+        id: ctcache-context
+        shell: bash
+        run: |
+          tool_hash="$({ pacman -Q clang llvm-libs && sha256sum /usr/bin/clang-tidy-cache; } | sha256sum | cut -d ' ' -f 1)"
+          echo "tools=${tool_hash}" >> "${GITHUB_OUTPUT}"
+
+      - name: Restore clang-tidy cache
+        id: ctcache-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/.ctcache
+          key: ctcache-lint-cpp-clang-${{ steps.ctcache-context.outputs.tools }}-${{ hashFiles('**/.clang-tidy') }}-${{ github.sha }}
+          restore-keys: |
+            ctcache-lint-cpp-clang-${{ steps.ctcache-context.outputs.tools }}-${{ hashFiles('**/.clang-tidy') }}-
+
+      - name: CMake build
+        uses: $/actions/cmake-build
+        with:
+          cache-key: lint-cpp-clang
+          version: ${{ inputs.version }}
+          git-revision: ${{ inputs.git-revision }}
+          cmake-args: ${{ inputs.cmake-args }}
+          options: |-
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
+
+      - name: Lint C++
+        shell: bash
+        env:
+          CTCACHE_SAVE_OUTPUT: "1"
+          CTCACHE_LOCAL: "1"
+          CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+          CTCACHE_STRIP: ${{ github.workspace }}
+        run: |
+          clang-tidy --version
+          run-clang-tidy -p build -quiet -j "$(nproc)" -warnings-as-errors='*' \
+            -clang-tidy-binary=/usr/local/bin/clang-tidy-cached \
+            -source-filter='^(?!.*/build/).*\.cpp$'
+
+      - name: Save clang-tidy cache
+        if: github.event_name == 'push' && steps.ctcache-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/.ctcache
+          key: ${{ steps.ctcache-restore.outputs.cache-primary-key }}
+
+  lint-check:
+    if: always()
+    needs:
+      - changes
+      - lint-cpp
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Verify lint results
+        uses: $/actions/verify-checks
+        with:
+          needs: ${{ toJSON(needs) }}
+          checks: |
+            {
+              "lint-cpp": "lint"
+            }

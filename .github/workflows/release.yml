@@ -8,13 +8,13 @@ on:
         required: true
         type: string
 
+permissions: {}
+
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
-
     permissions:
-      contents: write
-
+      contents: write # Needed to create releases and update stable
     env:
       RELEASE_NAME: caelestia-${{ inputs.package }}-${{ github.ref_name }}
       RELEASE_LATEST: caelestia-${{ inputs.package }}-latest
@@ -22,25 +22,29 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: true
 
       - name: Build release archive
+        shell: bash
         run: |
-          mkdir -p ".release/$RELEASE_NAME"
-          rsync -av --exclude={'.*',nix,flake.lock,flake.nix} . ".release/$RELEASE_NAME"
-          echo "$GITHUB_SHA" > ".release/$RELEASE_NAME/REVISION"
-          tar -C .release -czf "$RELEASE_NAME.tar.gz" "$RELEASE_NAME"
-          cp "$RELEASE_NAME.tar.gz" "$RELEASE_LATEST.tar.gz"
+          mkdir -p ".release/${RELEASE_NAME}"
+          rsync -av --exclude={'.*',nix,flake.lock,flake.nix} . ".release/${RELEASE_NAME}"
+          echo "${GITHUB_SHA}" > ".release/${RELEASE_NAME}/REVISION"
+          tar -C .release -czf "${RELEASE_NAME}.tar.gz" "${RELEASE_NAME}"
+          cp "${RELEASE_NAME}.tar.gz" "${RELEASE_LATEST}.tar.gz"
 
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@v3
-        with:
-          files: |
-            ${{ env.RELEASE_NAME }}.tar.gz
-            ${{ env.RELEASE_LATEST }}.tar.gz
-          fail_on_unmatched_files: true
-          generate_release_notes: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "${RELEASE_NAME}.tar.gz" "${RELEASE_LATEST}.tar.gz" \
+            --verify-tag --generate-notes
 
       - name: Update stable branch
+        shell: bash
         run: |
-          git branch -f stable "$GITHUB_SHA"
+          git branch -f stable "${GITHUB_SHA}"
           git push origin stable --force

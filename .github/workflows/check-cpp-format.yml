@@ -1,0 +1,64 @@
+name: Reusable C++ format check
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Name of the CI image in the owner's container registry
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  changes:
+    uses: $/.github/workflows/detect-changes.yml
+    permissions:
+      pull-requests: read # Needed to retrieve the PR's changed files through the REST API
+    with:
+      filters: |
+        format:
+          - "**/*.cpp"
+          - "**/*.hpp"
+          - "**/[_.]clang-format"
+          - "**/.clang-format-ignore"
+
+  check-cpp:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'format')
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}:latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check C++ format
+        shell: bash
+        run: |
+          clang-format --version
+          find . \( -path ./.git -o -path ./build \) -prune -o -type f \( -name '*.cpp' -o -name '*.hpp' \) -print0 \
+            | xargs -0 -r clang-format --dry-run --Werror
+
+  format-check:
+    if: always()
+    needs:
+      - changes
+      - check-cpp
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Verify formatting results
+        uses: $/actions/verify-checks
+        with:
+          needs: ${{ toJSON(needs) }}
+          checks: |
+            {
+              "check-cpp": "format"
+            }
