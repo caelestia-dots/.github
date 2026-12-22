@@ -1,0 +1,18 @@
+body:
+  - type: textarea
+    id: showcase
+    attributes:
+      label: Showcase
+      description: |
+        Show us what you've made! Feel free to include screenshots,
+        recordings, and a description of your setup.
+    validations:
+      required: true
+
+  - type: textarea
+    id: configuration
+    attributes:
+      label: Configuration and resources
+      description: |
+        Share any relevant dotfiles, configuration changes, wallpapers,
+        scripts, plugins, or other resources.
