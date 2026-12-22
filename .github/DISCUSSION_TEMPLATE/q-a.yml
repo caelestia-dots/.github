@@ -1,0 +1,65 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before submitting a question, please check the relevant documentation
+        and search existing issues and discussions.
+
+        See our [support guidelines](https://github.com/caelestia-dots/.github/blob/main/docs/SUPPORT.md)
+        for more information.
+
+        Please remove any sensitive information from logs, screenshots,
+        and configuration files before sharing them.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Related component
+      description: Which part of Caelestia does your question relate to?
+      options:
+        - Dotfiles
+        - Shell
+        - CLI
+        - Library
+        - Installation or updates
+        - Other / Unsure
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: |
+        What are you trying to achieve? If you are experiencing a problem,
+        describe what happens and what you expected instead.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Your distribution, compositor, and installation method.
+      placeholder: Arch Linux, Hyprland, AUR
+
+  - type: textarea
+    id: versions
+    attributes:
+      label: Version information
+      description: If applicable, paste the output of `caelestia -v`.
+      render: text
+
+  - type: textarea
+    id: troubleshooting
+    attributes:
+      label: Troubleshooting
+      description: What have you already tried, and what were the results?
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional information
+      description: |
+        Include any relevant configuration, logs, screenshots, recordings,
+        or other information that may help us assist you.
