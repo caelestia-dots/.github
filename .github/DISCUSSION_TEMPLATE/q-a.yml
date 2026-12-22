@@ -40,8 +40,20 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Your distribution, compositor, and installation method.
-      placeholder: Arch Linux, Hyprland, AUR
+      description: Your distribution and compositor.
+      placeholder: Arch Linux, Hyprland
+
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation method
+      description: How did you install Caelestia?
+      options:
+        - AUR package(s)
+        - Nix (flake, Home Manager)
+        - Manual installation 
+    validations:
+      required: true
 
   - type: textarea
     id: versions
