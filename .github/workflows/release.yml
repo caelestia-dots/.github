@@ -190,6 +190,8 @@ jobs:
     needs: [prepare-aur, test-aur]
     runs-on: ubuntu-latest
     permissions: {}
+    outputs:
+      published: ${{ steps.push.outputs.published }}
 
     steps:
       - name: Download package files
@@ -222,10 +224,11 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -m "bump to ${GITHUB_REF_NAME#v}"
           git push origin HEAD:master
+          echo "published=true" >> "${GITHUB_OUTPUT}"
 
   bump-dependents:
     needs: push-aur
-    if: ${{ inputs.dependents != '[]' }}
+    if: ${{ needs.push-aur.outputs.published == 'true' && join(fromJSON(inputs.dependents), ',') != '' }}
     runs-on: ubuntu-latest
     permissions: {}
 
@@ -247,8 +250,21 @@ jobs:
           DEPENDENCY: caelestia-${{ inputs.package }}
         run: |
           cd aur
-          pkgrel=$(($(sed -n 's/^pkgrel=//p' PKGBUILD) + 1))
+          message="rebuild for ${DEPENDENCY} ${GITHUB_REF_NAME#v}"
+          if git log --format=%s | grep -Fx -- "${message}" >/dev/null; then
+            echo "Already requested this rebuild"
+            exit 0
+          fi
+
+          pkgrel=$(sed -n 's/^pkgrel=//p' PKGBUILD)
+          srcinfo_rel=$(sed -n 's/^\tpkgrel = //p' .SRCINFO)
+          if [[ ! "${pkgrel}" =~ ^[0-9]+$ || "${srcinfo_rel}" != "${pkgrel}" ]]; then
+            echo "::error::Expected matching integer pkgrel values in PKGBUILD and .SRCINFO"
+            exit 1
+          fi
+
+          pkgrel=$((10#${pkgrel} + 1))
           sed -i "s/^pkgrel=.*/pkgrel=${pkgrel}/" PKGBUILD
           sed -i "s/^\tpkgrel = .*/\tpkgrel = ${pkgrel}/" .SRCINFO
-          git commit -am "rebuild for ${DEPENDENCY} ${GITHUB_REF_NAME#v}"
+          git commit -m "${message}" -- PKGBUILD .SRCINFO
           git push origin HEAD:master
