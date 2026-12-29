@@ -7,6 +7,19 @@ on:
         description: The name of the package
         required: true
         type: string
+      publish-aur:
+        description: Publish stable releases to the AUR
+        type: boolean
+        default: false
+      dependents:
+        description: JSON array of dependent package names without the caelestia- prefix
+        required: false
+        default: "[]"
+        type: string
+    secrets:
+      AUR_SSH_KEY:
+        description: Private SSH key with push access to the AUR packages
+        required: false
 
 permissions: {}
 
@@ -20,6 +33,34 @@ jobs:
       RELEASE_LATEST: caelestia-${{ inputs.package }}-latest
 
     steps:
+      - name: Check AUR configuration
+        if: &publish-aur ${{ inputs.publish-aur && !contains(github.ref_name, '-') }} # Skip pre-releases
+        shell: bash
+        env:
+          HAS_AUR_KEY: ${{ secrets.AUR_SSH_KEY != '' }}
+          PACKAGE: ${{ inputs.package }}
+          DEPENDENTS: ${{ inputs.dependents }}
+        run: |
+          if [[ "${HAS_AUR_KEY}" != true ]]; then
+            echo "::error::Publishing to the AUR requires AUR_SSH_KEY"
+            exit 1
+          fi
+
+          if ! jq -en --arg package "${PACKAGE}" --argjson deps "${DEPENDENTS}" '
+            $deps |
+            type == "array"
+            and length == (unique | length)
+            and all (.[];
+              type == "string"
+              and . != $package
+              and (startswith("caelestia-") | not)
+              and test("^[a-z0-9][a-z0-9._+-]*\\z")
+            )
+          ' >/dev/null; then
+            echo "::error::Expected a JSON array of unique AUR package suffixes"
+            exit 1
+          fi
+
       - name: Checkout source
         uses: actions/checkout@v7
         with:
@@ -44,7 +85,186 @@ jobs:
             --verify-tag --generate-notes
 
       - name: Update stable branch
+        if: ${{ !contains(github.ref_name, '-') }}
         shell: bash
         run: |
           git branch -f stable "${GITHUB_SHA}"
           git push origin stable --force
+
+  prepare-aur:
+    needs: build-and-release
+    if: *publish-aur
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    permissions: {}
+    env:
+      PACKAGE: caelestia-${{ inputs.package }}
+    outputs:
+      base-sha: ${{ steps.bump.outputs.base-sha }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+
+    steps:
+      - name: Bump package
+        id: bump
+        shell: bash
+        run: |
+          pacman -Syu --noconfirm git pacman-contrib
+          useradd -m builder
+          sudo -Hu builder git clone "https://aur.archlinux.org/${PACKAGE}.git" /tmp/aur
+          cd /tmp/aur
+
+          version=${GITHUB_REF_NAME#v}
+          current=$(sed -n 's/^pkgver=//p' PKGBUILD)
+          valid_version='^[a-zA-Z0-9._+]+$'
+          if [[ ! ${version} =~ ${valid_version} || ! ${current} =~ ${valid_version} ]]; then
+            echo "::error::Invalid or unsupported pkgver"
+            exit 1
+          fi
+
+          comparison=$(vercmp "${version}" "${current}")
+          if (( comparison < 0 )); then
+            echo "::error::Refusing to downgrade ${PACKAGE} from ${current} to ${version}"
+            exit 1
+          elif (( comparison == 0 )); then
+            echo "${PACKAGE} is already at ${version}"
+            exit 0
+          fi
+
+          base=$(sudo -Hu builder git rev-parse HEAD)
+          sudo -Hu builder sed -i -e "s/^pkgver=.*/pkgver=${version}/" -e 's/^pkgrel=.*/pkgrel=1/' PKGBUILD
+          sudo -Hu builder updpkgsums
+          # shellcheck disable=SC2024
+          sudo -Hu builder makepkg --printsrcinfo > .SRCINFO
+
+          grep -Fxq $'\tpkgver = '"${version}" .SRCINFO
+          grep -Fxq $'\tpkgrel = 1' .SRCINFO
+          echo "base-sha=${base}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload package files
+        id: upload
+        if: steps.bump.outputs.base-sha != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: aur-package-${{ github.run_attempt }}
+          path: |
+            /tmp/aur/PKGBUILD
+            /tmp/aur/.SRCINFO
+          include-hidden-files: true
+          if-no-files-found: error
+
+  test-aur:
+    needs: prepare-aur
+    if: needs.prepare-aur.outputs.artifact-id != ''
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    permissions: {}
+
+    steps:
+      - name: Download package files
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.prepare-aur.outputs.artifact-id }}
+          path: /tmp/aur
+
+      - name: Set up build environment
+        shell: bash
+        run: |
+          pacman -Syu --noconfirm git namcap
+          useradd -m builder
+          chown -R builder:builder /tmp/aur
+          printf '%s\n' 'builder ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/builder
+          chmod 0440 /etc/sudoers.d/builder
+
+          sudo -Hu builder git clone https://aur.archlinux.org/paru-bin.git /home/builder/paru-bin
+          cd /home/builder/paru-bin
+          sudo -Hu builder makepkg -si --noconfirm
+
+      - name: Test package
+        shell: bash
+        run: |
+          cd /tmp/aur
+          sudo -Hu builder paru -Bi --noconfirm --skipreview .
+          namcap PKGBUILD ./*.pkg.tar.zst
+
+  push-aur:
+    needs: [prepare-aur, test-aur]
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      published: ${{ steps.push.outputs.published }}
+
+    steps:
+      - name: Download package files
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.prepare-aur.outputs.artifact-id }}
+          path: package
+
+      - name: Checkout AUR package
+        uses: $/actions/aur-checkout
+        with:
+          package: caelestia-${{ inputs.package }}
+          ssh-key: ${{ secrets.AUR_SSH_KEY }}
+
+      - name: Push to AUR
+        id: push
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.prepare-aur.outputs.base-sha }}
+        run: |
+          if [[ "$(git -C aur rev-parse HEAD)" != "${EXPECTED_SHA}" ]]; then
+            echo "::error::AUR package changed during the build. Re-run from prepare-aur."
+            exit 1
+          fi
+
+          cp package/PKGBUILD package/.SRCINFO aur/
+          cd aur
+          git add PKGBUILD .SRCINFO
+          git --no-pager diff --cached
+          git diff --cached --quiet && exit 0
+          git commit -m "bump to ${GITHUB_REF_NAME#v}"
+          git push origin HEAD:master
+          echo "published=true" >> "${GITHUB_OUTPUT}"
+
+  bump-dependents:
+    needs: push-aur
+    if: ${{ needs.push-aur.outputs.published == 'true' && join(fromJSON(inputs.dependents), ',') != '' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(inputs.dependents) }}
+
+    steps:
+      - name: Checkout AUR package
+        uses: $/actions/aur-checkout
+        with:
+          package: caelestia-${{ matrix.package }}
+          ssh-key: ${{ secrets.AUR_SSH_KEY }}
+
+      - name: Bump pkgrel
+        shell: bash
+        env:
+          DEPENDENCY: caelestia-${{ inputs.package }}
+        run: |
+          cd aur
+          message="rebuild for ${DEPENDENCY} ${GITHUB_REF_NAME#v}"
+          if git log --format=%s | grep -Fx -- "${message}" >/dev/null; then
+            echo "Already requested this rebuild"
+            exit 0
+          fi
+
+          pkgrel=$(sed -n 's/^pkgrel=//p' PKGBUILD)
+          srcinfo_rel=$(sed -n 's/^\tpkgrel = //p' .SRCINFO)
+          if [[ ! "${pkgrel}" =~ ^[0-9]+$ || "${srcinfo_rel}" != "${pkgrel}" ]]; then
+            echo "::error::Expected matching integer pkgrel values in PKGBUILD and .SRCINFO"
+            exit 1
+          fi
+
+          pkgrel=$((10#${pkgrel} + 1))
+          sed -i "s/^pkgrel=.*/pkgrel=${pkgrel}/" PKGBUILD
+          sed -i "s/^\tpkgrel = .*/\tpkgrel = ${pkgrel}/" .SRCINFO
+          git commit -m "${message}" -- PKGBUILD .SRCINFO
+          git push origin HEAD:master

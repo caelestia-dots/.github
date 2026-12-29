@@ -1,0 +1,31 @@
+name: Checkout AUR package
+description: Clone an AUR package into `aur`, set up to commit and push as the GitHub Actions bot
+
+inputs:
+  package:
+    description: Name of the AUR package
+    required: true
+  ssh-key:
+    description: Private SSH key with push access to the AUR package
+    required: true
+
+runs:
+  using: composite
+
+  steps:
+    - name: Clone AUR package
+      shell: bash
+      env:
+        PACKAGE: ${{ inputs.package }}
+        SSH_KEY: ${{ inputs.ssh-key }}
+      run: |
+        ssh_dir="${RUNNER_TEMP}/aur-ssh"
+        install -dm700 "${ssh_dir}"
+        (umask 077; printf '%s\n' "${SSH_KEY}" > "${ssh_dir}/key")
+        echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > "${ssh_dir}/known_hosts"
+
+        git clone \
+          -c core.sshCommand="ssh -i ${ssh_dir}/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${ssh_dir}/known_hosts" \
+          -c user.name='github-actions[bot]' \
+          -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+          "ssh://aur@aur.archlinux.org/${PACKAGE}.git" aur
