@@ -85,6 +85,7 @@ jobs:
             --verify-tag --generate-notes
 
       - name: Update stable branch
+        if: ${{ !contains(github.ref_name, '-') }}
         shell: bash
         run: |
           git branch -f stable "${GITHUB_SHA}"
