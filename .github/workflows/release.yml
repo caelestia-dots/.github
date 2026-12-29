@@ -7,8 +7,12 @@ on:
         description: The name of the package
         required: true
         type: string
+      publish-aur:
+        description: Publish stable releases to the AUR
+        type: boolean
+        default: false
       dependents:
-        description: JSON array of packages to rebuild in the AUR after a release
+        description: JSON array of dependent package names without the caelestia- prefix
         required: false
         default: "[]"
         type: string
@@ -29,6 +33,34 @@ jobs:
       RELEASE_LATEST: caelestia-${{ inputs.package }}-latest
 
     steps:
+      - name: Check AUR configuration
+        if: &publish-aur ${{ inputs.publish-aur && !contains(github.ref_name, '-') }} # Skip pre-releases
+        shell: bash
+        env:
+          HAS_AUR_KEY: ${{ secrets.AUR_SSH_KEY != '' }}
+          PACKAGE: ${{ inputs.package }}
+          DEPENDENTS: ${{ inputs.dependents }}
+        run: |
+          if [[ "${HAS_AUR_KEY}" != true ]]; then
+            echo "::error::Publishing to the AUR requires AUR_SSH_KEY"
+            exit 1
+          fi
+
+          if ! jq -en --arg package "${PACKAGE}" --argjson deps "${DEPENDENTS}" '
+            $deps |
+            type == "array"
+            and length == (unique | length)
+            and all (.[];
+              type == "string"
+              and . != $package
+              and (startswith("caelestia-") | not)
+              and test("^[a-z0-9][a-z0-9._+-]*\\z")
+            )
+          ' >/dev/null; then
+            echo "::error::Expected a JSON array of unique AUR package suffixes"
+            exit 1
+          fi
+
       - name: Checkout source
         uses: actions/checkout@v7
         with:
